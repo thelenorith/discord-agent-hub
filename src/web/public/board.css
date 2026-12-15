@@ -432,6 +432,9 @@ button:disabled {
 .dot.pending {
   background: var(--pend);
 }
+.dot.idle {
+  background: #4a8fd6;
+}
 .hd {
   width: 10px;
   color: var(--mut);

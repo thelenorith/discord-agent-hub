@@ -315,6 +315,7 @@ function renderSide() {
   const g = groupSessions(state.sessions);
   for (const [k, label] of [
     ['running', 'Running'],
+    ['idle', 'Idle'],
     ['pending', 'Pending'],
     ['stopped', 'Stopped'],
   ]) {

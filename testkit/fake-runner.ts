@@ -14,7 +14,6 @@ import type {
   RunnerEvent,
   RunnerPort,
   RunnerSession,
-  SessionState,
 } from '../src/service/types.ts';
 
 export type FakeOp =
@@ -260,7 +259,7 @@ export class FakeClock {
 export class FakeChat implements ChatPort {
   threads: { id: string; title: string }[] = [];
   said: { target: string; text: string; files?: string[]; mention?: boolean; skip?: number }[] = [];
-  statuses: { threadId: string; name: string; state: SessionState; asking: boolean }[] = [];
+  statuses: { threadId: string; name: string; asking: boolean; scheduled: boolean }[] = [];
   archived: string[] = [];
   asks: { threadId: string; q: Question }[] = [];
   cancelled: string[] = [];
@@ -283,7 +282,7 @@ export class FakeChat implements ChatPort {
     this.threads.push({ id, title });
     return id;
   }
-  async setThreadStatus(threadId: string, s: { name: string; state: SessionState; asking: boolean }): Promise<void> {
+  async setThreadStatus(threadId: string, s: { name: string; asking: boolean; scheduled: boolean }): Promise<void> {
     if (this.failStatus) {
       const e = this.failStatus;
       this.failStatus = null;

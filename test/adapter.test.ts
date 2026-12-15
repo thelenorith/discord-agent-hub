@@ -483,57 +483,48 @@ describe('DiscordAdapter', () => {
       assert.equal(d.channelMap.get(id)!.name.length, 100);
     });
 
-    it('status prefixes: running, pending, stopped, hourglass first when asking', async () => {
-      const set = async (state: 'running' | 'pending' | 'stopped', asking: boolean): Promise<void> => {
-        await a.setThreadStatus(th.id, { name: 'work', state, asking });
+    it('title markers like the router: paused, then question, then scheduled; no live-state icons on Discord', async () => {
+      const set = async (name: string, asking: boolean, scheduled: boolean): Promise<void> => {
+        await a.setThreadStatus(th.id, { name, asking, scheduled });
         await a.idle();
       };
-      await set('running', false);
-      assert.equal(th.name, '🟢 work');
-      await set('pending', false);
-      assert.equal(th.name, '🟡 work');
-      await set('stopped', false);
-      assert.equal(th.name, '⚪ work');
-      await set('running', true);
-      assert.equal(th.name, '⏳ 🟢 work');
+      await set('work', false, false);
+      assert.equal(th.name, 'work');
+      await set('work', false, true);
+      assert.equal(th.name, '⏰ work');
+      await set('work', true, true);
+      assert.equal(th.name, '⏳ work');
+      await set('⏸ work', true, true);
+      assert.equal(th.name, '⏸️ work');
     });
 
-    it('strips old prefixes from the given name and skips no-op renames', async () => {
-      await a.setThreadStatus(th.id, { name: '⏳ 🟡 ⏰ work', state: 'running', asking: false });
-      await a.setThreadStatus(th.id, { name: '🟢 work', state: 'running', asking: false });
+    it('strips old prefixes (state icons, router age labels) and skips no-op renames', async () => {
+      th.name = '🟢 🟩 work'; // a title left by the earlier state icons and the router's age labels
+      await a.setThreadStatus(th.id, { name: '⏳ 🟡 ⏰ 🟩 💤 work', asking: false, scheduled: false });
+      await a.setThreadStatus(th.id, { name: '🟢 work', asking: false, scheduled: false });
       await a.idle();
-      assert.deepEqual(th.renames, ['🟢 work']);
-    });
-
-    it('keeps the hub pause marker after the state icon', async () => {
-      await a.setThreadStatus(th.id, { name: '⏸ work', state: 'running', asking: false });
-      await a.setThreadStatus(th.id, { name: '⏸️ work', state: 'running', asking: false }); // with the variation selector: same name
-      await a.idle();
-      assert.deepEqual(th.renames, ['🟢 ⏸ work']);
-      await a.setThreadStatus(th.id, { name: '⏸ work', state: 'stopped', asking: true });
-      await a.idle();
-      assert.equal(th.name, '⏳ ⚪ ⏸ work');
+      assert.deepEqual(th.renames, ['work']);
     });
 
     it('never renames an archived thread, and logs a rename failure and rejects it', async () => {
       th.archived = true;
-      await a.setThreadStatus(th.id, { name: 'work', state: 'running', asking: false });
+      await a.setThreadStatus(th.id, { name: 'work', asking: true, scheduled: false });
       await a.idle();
       assert.deepEqual(th.renames, []);
       th.archived = false;
       th.setName = async () => {
         throw new Error('rate');
       };
-      await assert.rejects(a.setThreadStatus(th.id, { name: 'work', state: 'running', asking: false }), /rate/);
+      await assert.rejects(a.setThreadStatus(th.id, { name: 'work', asking: true, scheduled: false }), /rate/);
       await a.idle();
       assert.ok(logs.some((l) => l[0] === 'rename'));
     });
 
     it('queued renames coalesce to the latest name and share the outcome', async () => {
-      const first = a.setThreadStatus(th.id, { name: 'work', state: 'running', asking: false });
-      const second = a.setThreadStatus(th.id, { name: 'work', state: 'stopped', asking: false });
+      const first = a.setThreadStatus(th.id, { name: 'work', asking: true, scheduled: false });
+      const second = a.setThreadStatus(th.id, { name: 'work', asking: false, scheduled: true });
       await Promise.all([first, second]);
-      assert.deepEqual(th.renames, ['⚪ work']);
+      assert.deepEqual(th.renames, ['⏰ work']);
     });
 
     it('archiveThread archives and forgets an open question', async () => {

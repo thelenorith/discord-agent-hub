@@ -1,4 +1,4 @@
-import type { AuthNotifier, ChatPort, CommandResult, Question, SessionState } from '../src/service/types.ts';
+import type { AuthNotifier, ChatPort, CommandResult, Question } from '../src/service/types.ts';
 
 const err = (...a: unknown[]) => console.error(...a);
 
@@ -10,8 +10,8 @@ export class NullChat implements ChatPort, AuthNotifier {
     err(`[chat] createThread ${id} "${title}"`);
     return id;
   }
-  async setThreadStatus(id: string, s: { name: string; state: SessionState; asking: boolean }): Promise<void> {
-    err(`[chat] status ${id} ${s.state}${s.asking ? ' asking' : ''} "${s.name}"`);
+  async setThreadStatus(id: string, s: { name: string; asking: boolean; scheduled: boolean }): Promise<void> {
+    err(`[chat] status ${id}${s.asking ? ' asking' : ''}${s.scheduled ? ' scheduled' : ''} "${s.name}"`);
   }
   async archiveThread(id: string): Promise<void> {
     err(`[chat] archive ${id}`);

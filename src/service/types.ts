@@ -3,6 +3,8 @@
 
 // ---------- runner (contract: discord-agent-runner docs/architecture/api.md) ----------
 export type SessionState = 'running' | 'pending' | 'stopped';
+/** What the board and Discord show: the runner's 'stopped' splits into idle (process alive, no work) and stopped (no process). */
+export type ThreadState = SessionState | 'idle';
 
 export interface Question {
   requestId: string;
@@ -85,7 +87,7 @@ export interface RunnerPort {
 export interface BoardSession {
   id: string; // Discord thread id (= runner key)
   name: string; // thread name without status icons
-  state: SessionState;
+  state: ThreadState;
   asking: boolean; // an AskUserQuestion is open (the hourglass prefix in Discord)
   model: string;
   lastUserMessageAt: number | null; // ms; the only sort key inside a group
@@ -176,7 +178,8 @@ export interface ChatPort {
   /** Creates a thread under the main channel; returns its id. */
   createThread(title: string): Promise<string>;
   /** Applies the status prefix (running/pending/stopped icon, hourglass when asking) to the thread name, skipping no-op renames. */
-  setThreadStatus(threadId: string, s: { name: string; state: SessionState; asking: boolean }): Promise<void>;
+  /** Discord thread title: only slow-changing markers (paused, question, scheduled); live state is board-only (renames are rate limited). */
+  setThreadStatus(threadId: string, s: { name: string; asking: boolean; scheduled: boolean }): Promise<void>;
   archiveThread(threadId: string): Promise<void>;
   /** Posts to a thread or to 'main'. mention: ping the owner. files: absolute paths to attach. */
   /** `skip`: leading chunks a failed attempt already delivered. A rejection may carry `sent`, the chunks delivered so far. */

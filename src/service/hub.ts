@@ -43,7 +43,12 @@ import type {
   RunnerPort,
   RunnerSession,
   ScheduleItem,
+  ThreadState,
 } from './types.ts';
+
+// The runner reports stopped for both an idle live process and no process; the board and Discord show them apart.
+const threadState = (s: RunnerSession | undefined): ThreadState =>
+  !s ? 'stopped' : s.state === 'stopped' && s.live ? 'idle' : s.state;
 
 const MAX_MERGE_TRIES = 10;
 export const DISCORD_FILE_LIMIT = 20 * 1024 * 1024; // per attachment; larger files go to the drop (docs/architecture/design.md section 13)
@@ -275,7 +280,10 @@ export class Hub implements HubApi {
       ready: (it) => (it.kind === 'remind' ? this.discordUp : this.runnerUp),
       onGiveUp: (it) => this.scheduleFailed(it),
       log: this.log,
-      onChange: () => this.publish(),
+      onChange: (tid) => {
+        this.publish();
+        this.syncStatus(tid); // the ⏰ marker on the Discord title
+      },
       save: (d) => {
         st.schedules = d;
         this.store.save();
@@ -670,14 +678,14 @@ export class Hub implements HubApi {
     const m = this.live(id);
     if (!m) return;
     const s = this.mirror.get(id);
-    const state = s?.state ?? 'stopped';
     const asking = s?.question != null;
+    const scheduled = this.schedules.open(id).length > 0;
     const name = (m.paused ? '⏸ ' : '') + m.name;
-    const k = `${state}|${asking}|${name}`;
+    const k = `${asking}|${scheduled}|${name}`;
     if (this.shown.get(id) === k) return;
     this.track(
       this.safe('status', async () => {
-        await this.chat.setThreadStatus(id, { name, state, asking });
+        await this.chat.setThreadStatus(id, { name, asking, scheduled });
         this.shown.set(id, k); // only after success, so a failure retries on the next sync
       }),
     );
@@ -935,7 +943,7 @@ export class Hub implements HubApi {
       sessions.push({
         id: m.id,
         name: m.name,
-        state: s?.state ?? 'stopped',
+        state: threadState(s),
         asking: s?.question != null,
         model: m.model,
         lastUserMessageAt: m.lastUserMessageAt,
@@ -1676,15 +1684,7 @@ export class Hub implements HubApi {
     for (const m of Object.values(this.store.state.threads)) {
       if (m.closed) continue;
       const s = this.mirror.get(m.id);
-      const g = s?.question
-        ? 'waiting'
-        : s?.state === 'running'
-          ? 'running'
-          : s?.state === 'pending'
-            ? 'pending'
-            : s?.live
-              ? 'idle'
-              : 'stopped';
+      const g = s?.question ? 'waiting' : threadState(s);
       const t = m.lastUserMessageAt ?? 0;
       groups[g]!.push({
         t,

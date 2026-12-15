@@ -30,7 +30,7 @@ const byLastUser = (a, b) => {
 };
 
 export function groupSessions(sessions) {
-  const g = { running: [], pending: [], stopped: [] };
+  const g = { running: [], idle: [], pending: [], stopped: [] };
   for (const s of sessions) (g[s.state] || g.stopped).push(s);
   for (const k of Object.keys(g)) g[k].sort(byLastUser);
   return g;
@@ -39,7 +39,7 @@ export function groupSessions(sessions) {
 /** Thread order used by the popovers: Main first, then the left list order. */
 export function orderThreads(sessions) {
   const g = groupSessions(sessions);
-  return ['main', ...g.running.map((s) => s.id), ...g.pending.map((s) => s.id), ...g.stopped.map((s) => s.id)];
+  return ['main', ...['running', 'idle', 'pending', 'stopped'].flatMap((k) => g[k].map((s) => s.id))];
 }
 
 /** Removes leading status icons / pictographs (and the spaces after them) from a thread name. */

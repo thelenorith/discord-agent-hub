@@ -15,7 +15,6 @@ import type {
   HubApi,
   Incoming,
   Question,
-  SessionState,
   SignInRequest,
 } from '../service/types.ts';
 import { validate } from './files.ts';
@@ -136,8 +135,8 @@ export interface AdapterDeps {
 
 const PUBLIC_THREAD = 11; // discord-api-types ChannelType.PublicThread
 const HINT = 'Start a thread with `!new <title>`. `!help` lists the commands.';
-const STATE_ICON: Record<SessionState, string> = { running: '🟢', pending: '🟡', stopped: '⚪' };
-const PREFIX_RE = /^(?:(?:⏳|🟢|🟡|⚪|🔨|⏰|⏸️?)\s+)+/u; // status icons, and the router's old labels, are stripped from names
+// markers this hub sets, earlier state icons, and the router's old labels: all stripped before the title is rebuilt
+const PREFIX_RE = /^(?:(?:⏳|⏰|⏸️?|🟢|🟡|⚪|🔵|🔨|🟩|🟨|🟧|🟥|🟪|🟦|[1-6]️?⃣|💤)\s+)+/u;
 const MAX_ATTACH = 100 * 1024 * 1024;
 const NO_ANSWER = '(no answer: the question timed out)';
 const POLL_NO_VOTE = '(poll ended without a vote)';
@@ -434,15 +433,12 @@ export class DiscordAdapter implements ChatPort, AuthNotifier {
   // Renames to one thread are coalesced: while one waits in the queue (Discord limits renames), later calls update its wanted name and
   // share its promise. A failure rejects every caller, so the hub does not record a name that never reached Discord.
   private renames = new Map<string, { want: string; promise: Promise<void> }>();
-  setThreadStatus(threadId: string, s: { name: string; state: SessionState; asking: boolean }): Promise<void> {
-    const paused = /^⏸️?\s/u.test(s.name); // the hub's pause marker survives the strip, after the state icon
-    const want = (
-      (s.asking ? '⏳ ' : '') +
-      STATE_ICON[s.state] +
-      ' ' +
-      (paused ? '⏸ ' : '') +
-      s.name.replace(PREFIX_RE, '')
-    ).slice(0, 100);
+  setThreadStatus(threadId: string, s: { name: string; asking: boolean; scheduled: boolean }): Promise<void> {
+    // Same markers as the router: at most one, paused before question before scheduled. Live state (running, idle, ...) is
+    // shown on the board only: Discord allows two renames per thread per 10 minutes.
+    const paused = /^⏸️?\s/u.test(s.name);
+    const mark = paused ? '⏸️ ' : s.asking ? '⏳ ' : s.scheduled ? '⏰ ' : '';
+    const want = (mark + s.name.replace(PREFIX_RE, '')).slice(0, 100);
     const queued = this.renames.get(threadId);
     if (queued) {
       queued.want = want;

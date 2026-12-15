@@ -40,15 +40,26 @@ test('session.updated: mirror and board follow; thread status only on change; as
   assert.deepEqual(h.hub.snapshot().sessions[0]!.state, 'running');
   const s = h.runner.sessions.get(id)!;
   const n = h.chat.statuses.length;
-  assert.deepEqual(h.chat.statuses.at(-1), { threadId: id, name: 'Topic', state: 'running', asking: false });
+  assert.deepEqual(h.chat.statuses.at(-1), { threadId: id, name: 'Topic', asking: false, scheduled: false });
   h.runner.emit({ type: 'session.updated', key: id, session: { ...s, background: 2 } });
   await h.settle();
   assert.equal(h.chat.statuses.length, n, 'unchanged status is skipped');
   assert.equal(h.hub.snapshot().sessions[0]!.background, 2);
   h.runner.emit({ type: 'session.updated', key: id, session: { ...s, question: Q } });
   await h.settle();
-  assert.deepEqual(h.chat.statuses.at(-1), { threadId: id, name: 'Topic', state: 'running', asking: true });
+  assert.deepEqual(h.chat.statuses.at(-1), { threadId: id, name: 'Topic', asking: true, scheduled: false });
   assert.equal(h.hub.snapshot().sessions[0]!.asking, true);
+  // the runner's 'stopped' with a live process is idle on the board; with no process it is stopped
+  h.runner.emit({ type: 'session.updated', key: id, session: { ...s, state: 'stopped', live: true, question: null } });
+  await h.settle();
+  assert.equal(h.hub.snapshot().sessions[0]!.state, 'idle');
+  h.runner.emit({ type: 'session.updated', key: id, session: { ...s, state: 'stopped', live: false, question: null } });
+  await h.settle();
+  assert.equal(h.hub.snapshot().sessions[0]!.state, 'stopped');
+  // a schedule puts the ⏰ marker on the Discord title
+  await say(h, id, '!in 10m check');
+  await h.settle();
+  assert.deepEqual(h.chat.statuses.at(-1), { threadId: id, name: 'Topic', asking: false, scheduled: true });
 });
 
 test('unknown runner keys are mirrored but never reach chat or the board list', async (t) => {
@@ -728,5 +739,5 @@ test('a failed thread-status update is retried on the next sync', async (t) => {
   const s = h.runner.sessions.get(id)!;
   h.runner.emit({ type: 'session.updated', key: id, session: { ...s, background: 1 } });
   await h.settle();
-  assert.deepEqual(h.chat.statuses.at(-1), { threadId: id, name: 'Topic', state: 'running', asking: false });
+  assert.deepEqual(h.chat.statuses.at(-1), { threadId: id, name: 'Topic', asking: false, scheduled: false });
 });
