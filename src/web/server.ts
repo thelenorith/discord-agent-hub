@@ -45,6 +45,8 @@ const STATIC: Record<string, [string, string]> = {
   '/board.css': ['board.css', 'text/css; charset=utf-8'],
   '/board.js': ['board.js', 'text/javascript; charset=utf-8'],
   '/format.js': ['format.js', 'text/javascript; charset=utf-8'],
+  '/markdown.js': ['markdown.js', 'text/javascript; charset=utf-8'],
+  '/settings.js': ['settings.js', 'text/javascript; charset=utf-8'],
 };
 
 const ID = /^[\w-]{1,64}$/;

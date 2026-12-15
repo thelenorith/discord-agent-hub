@@ -46,3 +46,15 @@ export function orderThreads(sessions) {
 export function stripIcons(name) {
   return String(name).replace(/^[\p{Extended_Pictographic}️‍\s]+/u, '');
 }
+
+/** `sonnet · 42%`; the percentage is left out while the session has not reported one. */
+export function modelLine(model, percent) {
+  return typeof percent === 'number' && Number.isFinite(percent)
+    ? model + ' · ' + Math.round(percent) + '%'
+    : String(model);
+}
+
+/** The first session in `sessions` whose id is not in `before` (a just-created thread), else undefined. */
+export function newSessionId(before, sessions) {
+  return sessions.find((s) => !before.has(s.id))?.id;
+}

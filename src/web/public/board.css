@@ -368,9 +368,15 @@ button:disabled {
   grid-template-columns: 330px 1fr;
   min-height: 0;
 }
-#side {
+#left {
   background: var(--side);
   border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#side {
+  flex: 1;
   overflow-y: auto;
   padding: 8px 8px 20px;
 }
@@ -507,21 +513,20 @@ button:disabled {
 }
 #msgs {
   overflow-y: auto;
-  padding: 18px 22px;
+  padding: 18px max(22px, calc((100% - var(--cw, 60%)) / 2));
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-height: 0;
 }
 .msg {
-  max-width: 880px;
+  max-width: 100%;
   padding: 10px 14px;
   border-radius: 12px;
   background: var(--card);
   line-height: 1.5;
 }
 .msg .body {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .msg.u {
@@ -567,7 +572,6 @@ button:disabled {
   color: var(--mut);
   font-size: 12.5px;
   padding: 2px 6px;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .q {
@@ -634,7 +638,7 @@ button:disabled {
   font: inherit;
 }
 #comp {
-  padding: 12px 22px 18px;
+  padding: 12px max(22px, calc((100% - var(--cw, 60%)) / 2)) 18px;
   border-top: 1px solid var(--line);
 }
 .box {
@@ -836,4 +840,220 @@ button:disabled {
 .q.done button {
   pointer-events: none;
   opacity: 0.6;
+}
+
+/* anchor messages to the bottom of a short thread; margin (not justify-content) keeps scrolling intact */
+#msgs > :first-child {
+  margin-top: auto;
+}
+/* markdown */
+.md p,
+.md li {
+  white-space: pre-wrap;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md p,
+.md ul,
+.md ol,
+.md pre,
+.md blockquote,
+.md .tw,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: 0.5em 0;
+}
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  line-height: 1.3;
+}
+.md h3 {
+  font-size: 1.25em;
+}
+.md h4 {
+  font-size: 1.12em;
+}
+.md h5,
+.md h6 {
+  font-size: 1em;
+}
+.md ul,
+.md ol {
+  padding-left: 1.6em;
+}
+.md a {
+  color: var(--acc);
+}
+.md pre {
+  background: #0b0d11;
+  padding: 10px 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+  font:
+    12.5px ui-monospace,
+    Consolas,
+    monospace;
+}
+.md blockquote {
+  border-left: 3px solid #35507d;
+  padding-left: 12px;
+  color: #b4bac6;
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0.8em 0;
+}
+.md .tw {
+  overflow-x: auto;
+}
+.md table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.md th,
+.md td {
+  border: 1px solid #2c3445;
+  padding: 4px 10px;
+  text-align: left;
+}
+.md th {
+  background: #1f2531;
+}
+/* left list header, new thread row, profile control */
+#lh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px 0;
+  color: var(--mut);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+#newb {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 18px;
+  line-height: 1;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--tx);
+}
+#newt {
+  display: flex;
+  gap: 6px;
+  padding: 0 8px;
+}
+#newt:not(:empty) {
+  padding-top: 8px;
+}
+#newt input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--tx);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 10px;
+  font: inherit;
+}
+#prof {
+  position: relative;
+  border-top: 1px solid var(--line);
+  padding: 8px;
+}
+#me {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 9px;
+  text-align: left;
+}
+#me:hover {
+  background: #171c26;
+}
+.av {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #35507d;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+}
+#pmenu {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% - 4px);
+  background: var(--card);
+  border: 1px solid #333b4d;
+  border-radius: 10px;
+  padding: 10px;
+  z-index: 20;
+}
+#pmenu:empty {
+  display: none;
+}
+#pmenu .mh {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--mut);
+  margin: 4px 0 6px;
+}
+#pmenu .seg {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+#pmenu .seg button {
+  flex: 1;
+  padding: 5px 0;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+}
+#pmenu .seg button.on {
+  background: #1c2535;
+  border-color: #35507d;
+}
+#pmenu .crow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+#pmenu .crow span {
+  flex: 1;
+  font-weight: 600;
+}
+#pmenu .crow input {
+  width: 36px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+#pmenu .lnk {
+  color: var(--mut);
+  font-size: 12px;
+  text-decoration: underline;
+}
+#pmenu .so {
+  width: 100%;
+  margin-top: 8px;
+  justify-content: center;
 }

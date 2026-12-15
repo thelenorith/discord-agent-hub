@@ -1,5 +1,7 @@
 // Browser board. No build step, no libraries; every piece of server data goes in through textContent.
-import { fmtCountdown, fmtAgo, groupSessions, orderThreads, stripIcons } from './format.js';
+import { fmtCountdown, fmtAgo, groupSessions, modelLine, newSessionId, orderThreads, stripIcons } from './format.js';
+import { parseBlocks } from './markdown.js';
+import { DEFAULT_COLORS, MODELS, WIDTHS, modelColor, parseSettings } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 function h(tag, cls, text) {
@@ -37,6 +39,37 @@ const msgEls = new Map(); // message id -> element (selected thread only)
 
 const now = () => Date.now() + skew;
 
+// ---------- settings (profile menu, kept in localStorage) ----------
+const SETTINGS_KEY = 'board.settings';
+let cfg = parseSettings(localGet());
+function localGet() {
+  try {
+    return localStorage.getItem(SETTINGS_KEY);
+  } catch {
+    return null; // storage blocked: defaults, not saved
+  }
+}
+function saveCfg() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(cfg));
+  } catch {
+    /* storage blocked */
+  }
+  applyCfg();
+}
+function applyCfg() {
+  document.documentElement.style.setProperty('--cw', WIDTHS[cfg.width] + '%');
+  if (state) {
+    renderSide();
+    renderTitle();
+  }
+}
+const paintModel = (el, model) => {
+  const c = modelColor(cfg, model);
+  if (c) el.style.color = c;
+  return el;
+};
+
 // ---------- http ----------
 async function api(path, o = {}) {
   const init = { method: o.method || 'GET', headers: {} };
@@ -72,6 +105,13 @@ async function loadState() {
 function setState(s) {
   state = s;
   skew = s.now - Date.now();
+  if (pendingNew) {
+    const id = newSessionId(pendingNew, s.sessions);
+    if (id) {
+      pendingNew = null;
+      select(id);
+    }
+  }
   if (sel !== 'main' && !s.sessions.some((x) => x.id === sel)) select('main');
   renderTop();
   renderSide();
@@ -150,7 +190,6 @@ function renderTop() {
     use.append(d);
     top.append(use);
   }
-  top.append(on(h('button', 'btn', 'Sign out'), 'click', signOut));
   const np = top.querySelector('.pop');
   if (np) np.scrollTop = scroll;
 }
@@ -338,7 +377,9 @@ function sessionRow(s) {
   const r = h('div', 's ' + s.state + (sel === s.id ? ' sel' : ''));
   const body = h('div', 'minw0');
   const m = h('div', 'm');
-  m.append(tag(s.model));
+  const ml = paintModel(tag(modelLine(s.model, s.contextPercent)), s.model);
+  ml.title = 'Model and context use';
+  m.append(ml);
   if (s.scheduleCount) m.append(tag('⏰ ' + s.scheduleCount));
   if (s.todoCount) m.append(tag('☑ ' + s.todoCount));
   if (s.background) m.append(tag('+' + s.background + ' bg', 'b'));
@@ -358,7 +399,8 @@ function buildChat() {
   const title = h('h3');
   const typ = h('span', 'typ');
   const stop = on(h('button', 'btn dng', 'Stop'), 'click', () => post('/api/stop', { threadId: sel }));
-  ch.append(title, typ, h('div', 'sp'), stop);
+  const model = h('span', 'typ');
+  ch.append(title, model, typ, h('div', 'sp'), stop);
   const msgs = h('div');
   msgs.id = 'msgs';
   const comp = h('div');
@@ -392,13 +434,15 @@ function buildChat() {
   box.append(attach, chips, ta, mic, send, fin);
   comp.append(recSlot, box);
   chat.append(ch, msgs, comp);
-  ui = { title, typ, stop, msgs, recSlot, chips, ta, mic, send };
+  ui = { title, model, typ, stop, msgs, recSlot, chips, ta, mic, send };
   renderChips();
 }
 function renderTitle() {
   if (!ui) return;
   const s = session(sel);
   ui.title.textContent = threadName(sel);
+  ui.model.textContent = s ? modelLine(s.model, s.contextPercent) : '';
+  ui.model.style.color = (s && modelColor(cfg, s.model)) || '';
   ui.stop.classList.toggle('invis', !(s && s.state === 'running'));
   ui.typ.textContent = typing.has(sel) ? 'typing…' : '';
 }
@@ -471,12 +515,58 @@ function localMsg(threadId, text) {
   if (threadId === sel) paintMsg(m);
 }
 
-function rich(el, text) {
-  const parts = String(text).split(/`([^`\n]+)`/);
-  parts.forEach((p, i) => {
-    if (i % 2) el.append(h('code', '', p));
-    else if (p) el.append(document.createTextNode(p));
-  });
+// markdown -> DOM; every string goes in through textContent, links only via parser-validated http(s) hrefs
+function inlines(el, list) {
+  for (const n of list) {
+    if (n.t === 'text') el.append(document.createTextNode(n.v));
+    else if (n.t === 'code') el.append(h('code', '', n.v));
+    else if (n.t === 'a') {
+      const a = h('a');
+      a.href = n.href;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      inlines(a, n.c);
+      el.append(a);
+    } else {
+      const e = h(n.t === 'b' ? 'strong' : 'em');
+      inlines(e, n.c);
+      el.append(e);
+    }
+  }
+}
+function blocks(el, list) {
+  for (const b of list) {
+    if (b.t === 'p') inlines(el.appendChild(h('p')), b.c);
+    else if (b.t === 'h') inlines(el.appendChild(h('h' + Math.min(6, b.n + 2))), b.c);
+    else if (b.t === 'code') el.append(h('pre', '', b.text));
+    else if (b.t === 'hr') el.append(h('hr'));
+    else if (b.t === 'quote') blocks(el.appendChild(h('blockquote')), b.c);
+    else if (b.t === 'ul' || b.t === 'ol') {
+      const l = el.appendChild(h(b.t));
+      for (const it of b.items) {
+        const li = l.appendChild(h('li'));
+        inlines(li, it.c);
+        blocks(li, it.sub);
+      }
+    } else if (b.t === 'table') {
+      const t = h('table');
+      const row = (cells, tag) => {
+        const tr = t.appendChild(h('tr'));
+        cells.forEach((c, i) => {
+          const td = tr.appendChild(h(tag));
+          if (b.align[i]) td.style.textAlign = b.align[i];
+          inlines(td, c);
+        });
+      };
+      row(b.head, 'th');
+      for (const r of b.rows) row(r, 'td');
+      el.appendChild(h('div', 'tw')).append(t);
+    }
+  }
+}
+function md(el, text) {
+  el.classList.add('md');
+  blocks(el, parseBlocks(text));
 }
 function when(m) {
   const ms = now() - m.t;
@@ -484,7 +574,11 @@ function when(m) {
 }
 function msgEl(m) {
   if (m.role === 'inject') return h('div', 'inj', '⚡ ' + m.text);
-  if (m.role === 'system') return h('div', 'act', m.text);
+  if (m.role === 'system') {
+    const a = h('div', 'act');
+    md(a, m.text);
+    return a;
+  }
   if (m.role === 'question') return qCard(m);
   const user = m.role === 'user' || m.role === 'voice';
   const el = h('div', 'msg ' + (user ? 'u' : 'a'));
@@ -495,7 +589,7 @@ function msgEl(m) {
     body.append(document.createTextNode('🎙 voice message'));
     if (m.pending) body.append(document.createTextNode(' · '), h('span', 'pendtx', 'transcribing…'));
     else if (m.text) body.append(document.createTextNode(' · ' + m.text));
-  } else rich(body, m.text);
+  } else md(body, m.text);
   el.append(body);
   if (m.files && m.files.length) {
     const f = h('div', 'files');
@@ -901,6 +995,73 @@ async function onRecStop(r) {
   renderRec();
   if (err) localMsg(r.tid, 'Voice message failed: ' + err);
 }
+
+// ---------- new thread and profile menu ----------
+let pendingNew = null; // session ids known when "!new" was sent; the first newcomer gets selected
+function newThread() {
+  const box = $('newt');
+  if (box.firstChild) return box.replaceChildren();
+  const inp = h('input');
+  inp.type = 'text';
+  inp.placeholder = 'Thread title';
+  inp.maxLength = 90;
+  const go = async () => {
+    const title = inp.value.trim();
+    if (!title || !state) return;
+    box.replaceChildren();
+    pendingNew = new Set(state.sessions.map((x) => x.id));
+    const r = await post('/api/send', { threadId: 'main', text: '!new ' + title });
+    if (!r.ok || (r.data && r.data.delivered === false)) {
+      pendingNew = null;
+      localMsg('main', 'New thread failed: ' + (r.ok ? 'not delivered' : errText(r)));
+    } else setTimeout(() => (pendingNew = null), 30000);
+  };
+  on(inp, 'keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) go();
+    else if (e.key === 'Escape') box.replaceChildren();
+  });
+  box.append(inp, on(h('button', 'btn pri', 'Create'), 'click', go));
+  inp.focus();
+}
+function profileMenu() {
+  const menu = $('pmenu');
+  if (menu.firstChild) return menu.replaceChildren();
+  on(menu, 'click', (e) => e.stopPropagation());
+  menu.append(h('div', 'mh', 'Chat width'));
+  const wr = h('div', 'seg');
+  for (const k of Object.keys(WIDTHS)) {
+    const b = on(h('button', k === cfg.width ? 'on' : '', k), 'click', () => {
+      cfg.width = k;
+      saveCfg();
+      wr.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    });
+    wr.append(b);
+  }
+  menu.append(wr, h('div', 'mh', 'Model colours'));
+  for (const k of MODELS) {
+    const row = h('label', 'crow');
+    const inp = h('input');
+    inp.type = 'color';
+    inp.value = cfg.colors[k];
+    on(inp, 'input', () => {
+      cfg.colors[k] = inp.value;
+      saveCfg();
+    });
+    const reset = on(h('button', 'lnk', 'reset'), 'click', (e) => {
+      e.preventDefault();
+      cfg.colors[k] = DEFAULT_COLORS[k];
+      inp.value = DEFAULT_COLORS[k];
+      saveCfg();
+    });
+    row.append(paintModel(h('span', '', k), k), inp, reset);
+    menu.append(row);
+  }
+  menu.append(on(h('button', 'btn dng so', 'Sign out'), 'click', signOut));
+}
+on($('newb'), 'click', newThread);
+on($('me'), 'click', (e) => (e.stopPropagation(), profileMenu()));
+on(document, 'click', () => $('pmenu').replaceChildren());
+applyCfg();
 
 // ---------- live updates ----------
 function parse(e) {

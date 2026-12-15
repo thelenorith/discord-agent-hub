@@ -950,6 +950,7 @@ export class Hub implements HubApi {
         scheduleCount: this.schedules.open(m.id).length,
         todoCount: this.todos.list(m.id).length,
         background: s?.background ?? 0,
+        contextPercent: s?.contextPercent ?? null,
         ...(m.review ? { review: m.review } : {}),
         folder: this.folders.get(m.id) ?? m.folder,
       });

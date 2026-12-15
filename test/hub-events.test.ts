@@ -741,3 +741,15 @@ test('a failed thread-status update is retried on the next sync', async (t) => {
   await h.settle();
   assert.deepEqual(h.chat.statuses.at(-1), { threadId: id, name: 'Topic', asking: false, scheduled: false });
 });
+
+test('snapshot: contextPercent follows the runner mirror, null until reported', async (t) => {
+  const h = await started(t);
+  const id = await h.thread('Ctx');
+  await say(h, id, 'go');
+  await h.settle();
+  const s = h.runner.sessions.get(id)!;
+  assert.equal(h.hub.snapshot().sessions[0]!.contextPercent, s.contextPercent ?? null);
+  h.runner.emit({ type: 'session.updated', key: id, session: { ...s, contextPercent: 42 } });
+  await h.settle();
+  assert.equal(h.hub.snapshot().sessions[0]!.contextPercent, 42);
+});
