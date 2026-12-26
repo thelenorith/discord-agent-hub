@@ -363,8 +363,10 @@ function prRefreshBtn() {
 const MIDDLE_HINT = 'Middle click: open all in tabs';
 // Middle click on el opens cards' PRs in tabs; the mousedown default (autoscroll) and the event itself (row click, drag) are stopped.
 function middleOpen(el, cards) {
-  on(el, 'mousedown', (e) => e.button === 1 && (e.preventDefault(), e.stopPropagation()));
-  on(el, 'auxclick', (e) => e.button === 1 && (e.stopPropagation(), openChipTabs(cards)));
+  // events from inside a popup (rendered within the chip) keep the browser default: middle click on a PR link opens just that one
+  const mine = (e) => e.button === 1 && !e.target.closest('.pop');
+  on(el, 'mousedown', (e) => mine(e) && (e.preventDefault(), e.stopPropagation()));
+  on(el, 'auxclick', (e) => mine(e) && (e.stopPropagation(), openChipTabs(cards)));
 }
 let chipNote = ''; // shown as a warn chip when the browser blocked some of the tabs
 let chipNoteTimer = 0;

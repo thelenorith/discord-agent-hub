@@ -108,6 +108,57 @@ console.log('row label opened', ru.length, 'tabs');
 for (const p of opened) await p.close();
 opened.length = 0;
 
+// middle click INSIDE a popup keeps the browser default: one link opens just that PR, non-link areas open nothing
+async function popChecks(pop, label) {
+  const mid = async (loc, pos) => {
+    opened.length = 0;
+    await loc.click({ button: 'middle', ...(pos ? { position: pos } : {}) });
+    await page.waitForTimeout(1200);
+    const u = opened.map((p) => p.url());
+    for (const p of opened) await p.close();
+    opened.length = 0;
+    return u;
+  };
+  const card = pop.locator('a.pc').nth(1);
+  const href = await card.getAttribute('href');
+  const one = await mid(card);
+  if (one.length !== 1 || one[0] !== href)
+    fail(`${label}: link middle click opened ${one.join(' ') || 'nothing'}, want ${href}`);
+  const act = pop.locator('.pact .x').first();
+  if (await act.count()) {
+    const u = await mid(act);
+    if (u.length > 1) fail(`${label}: action button middle click opened ${u.length} tabs`);
+  }
+  const pad = await mid(pop, { x: 5, y: 5 }); // popup padding / header: no link under it
+  if (pad.length) fail(`${label}: popup padding middle click opened ${pad.join(' ')}`);
+  const hd = pop.locator('.phd');
+  if (await hd.count()) {
+    const u = await mid(hd);
+    if (u.length) fail(`${label}: popup header middle click opened ${u.join(' ')}`);
+  }
+  console.log(label, 'popup: middle click opens only the clicked link');
+}
+await readyChip.hover();
+await page.locator('#top .pop').waitFor({ timeout: 3000 });
+await popChecks(page.locator('#top .pop'), 'chip');
+await page.keyboard.press('Escape');
+// the chip itself still opens all, while its popup is open
+await readyChip.hover();
+await page.locator('#top .pop').waitFor({ timeout: 3000 });
+opened.length = 0;
+await readyChip.locator(':scope > b').click({ button: 'middle' });
+await page.waitForTimeout(1500);
+if (opened.length !== want.length)
+  fail(`chip count middle click with popup open opened ${opened.length}, want ${want.length}`);
+for (const p of opened) await p.close();
+opened.length = 0;
+await page.keyboard.press('Escape');
+// thread row label popup
+await rl.click();
+await page.locator('.rowpop').waitFor({ timeout: 3000 });
+await popChecks(page.locator('.rowpop'), 'row');
+await page.keyboard.press('Escape');
+
 await readyChip.click();
 await page
   .locator('#top .pop')
