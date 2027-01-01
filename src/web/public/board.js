@@ -470,6 +470,22 @@ function quotaBarEl(w, now) {
   const fill = h('i');
   fill.style.width = qb.used + '%';
   bar.append(fill);
+
+  // add markers for 5h and 7d windows
+  if (w.windowMs === 5 * 60 * 60 * 1000 || w.windowMs === 7 * 24 * 60 * 60 * 1000) {
+    const markerCount = w.windowMs === 5 * 60 * 60 * 1000 ? 5 : 7;
+    const interval = 100 / markerCount;
+    for (let i = 0; i < markerCount; i++) {
+      const m = h('div', 'marker');
+      m.style.left = `${i * interval}%`;
+      m.style.width = '1px';
+      m.style.height = '100%';
+      m.style.background = 'var(--mut)';
+      m.style.position = 'absolute';
+      m.style.top = '0';
+      bar.append(m);
+    }
+  }
   if (qb.over) {
     const over = h('i', 'over');
     over.style.left = qb.elapsed + '%';

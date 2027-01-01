@@ -165,6 +165,16 @@ button:disabled {
   background: var(--bad);
   border-radius: 0 3px 3px 0;
 }
+.use .bar .marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  background: var(--mut);
+  z-index: 3;
+}
+
 .pop {
   position: absolute;
   top: calc(100% + 8px);
